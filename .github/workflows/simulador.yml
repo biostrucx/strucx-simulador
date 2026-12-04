@@ -1,0 +1,40 @@
+name: Simulador 3 Sensores StrucX
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  enviar-lecturas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enviar datos de Faraday 1, 2 y 3
+        run: |
+          python3 - << 'EOF'
+          import math, random, json, urllib.request
+          from datetime import datetime, timezone
+
+          URL = "https://api." + "strucx.ai/api/account/ingest"
+          ahora = datetime.now(timezone.utc)
+          ts = ahora.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+          hora_dia = ahora.hour + (ahora.minute / 60.0)
+          ciclo = math.sin((hora_dia - 8.0) * math.pi / 12.0)
+          temp_base = 22.5 + (3.0 * ciclo)
+          disp_centro = 1.25 + (0.25 * ciclo)
+
+          sensores = [
+              ("Faraday 1 (Centro 1.5m)", "sk.jbobadillajbvings_1ff88p.s_8cb8ab2d.cpFa9d50jgd_GPjcq0LxauQp", 1.00),
+              ("Faraday 2 (Izq 0.75m)",   "sk.jbobadillajbvings_1ff88p.s_d9acc0a7.HXEd4rudbdo013xpnCOA8C1a", 0.71),
+              ("Faraday 3 (Der 2.25m)",   "sk.jbobadillajbvings_1ff88p.s_6788fabe.7fxZaDWA5NIDflDYAS22JeL_", 0.71),
+          ]
+
+          for nombre, key, factor in sensores:
+              disp = round((disp_centro * factor) + random.uniform(-0.012, 0.012), 3)
+              temp = round(temp_base + random.uniform(-0.08, 0.08), 2)
+              payload = json.dumps({"ts": ts, "values": {"disp_mm": disp, "temp_c": temp}}).encode("utf-8")
+              req = urllib.request.Request(URL, data=payload, headers={"Content-Type": "application/json", "x-sensor-key": key}, method="POST")
+              with urllib.request.urlopen(req) as resp:
+                  print(f"{nombre}: disp={disp} mm, temp={temp} C -> {resp.read().decode()}")
+          EOF
