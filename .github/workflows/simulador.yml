@@ -1,61 +1,34 @@
-import time
-import json
-import urllib.request
-from datetime import datetime, timezone
+name: Envio Sensores StrucX
 
-URL = "https://api." + "strucx.ai/api/account/ingest"
-INTERVALO_SEGUNDOS = 60  # Envía cada 1 minuto
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
 
-# Configura aquí tus sensores activos (Nombre, Key)
-SENSORES = [
-    ("Faraday 1", "sk.jbobadillajbvings_1ff88p.s_8cb8ab2d.cpFa9d50jgd_GPjcq0LxauQp"),
-    ("Faraday 2", "sk.jbobadillajbvings_1ff88p.s_d9acc0a7.HXEd4rudbdo013xpnCOA8C1a"),
-    ("Faraday 3", "sk.jbobadillajbvings_1ff88p.s_6788fabe.7fxZaDWA5NIDflDYAS22JeL_"),
-    # --- ESPACIO PARA TU SENSOR 4 (quita el '#' y pega tu nueva key) ---
-    # ("Sensor 4", "PEGA_AQUI_LA_KEY_DEL_SENSOR_4"),
-]
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enviar lecturas
+        run: |
+          python3 -c '
+          import json, urllib.request
+          from datetime import datetime, timezone
 
-def leer_datos_sensor(nombre_sensor):
-    """
-    Reemplaza esta función por la lectura real de tu puerto serial,
-    base de datos o archivo cuando conectes el hardware físico.
-    """
-    if nombre_sensor == "Faraday 1":
-        return {"disp_mm": 1.25, "temp_c": 22.4}
-    elif nombre_sensor == "Faraday 2":
-        return {"disp_mm": 0.89, "temp_c": 22.4}
-    elif nombre_sensor == "Faraday 3":
-        return {"disp_mm": 0.89, "temp_c": 22.4}
-    # --- DATOS DEL SENSOR 4 ---
-    elif nombre_sensor == "Sensor 4":
-        return {"disp_mm": 0.50, "temp_c": 22.4}
+          URL = "https://api." + "strucx.ai/api/account/ingest"
+          ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
-def enviar_lectura(nombre, api_key, valores):
-    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-    payload = json.dumps({"ts": timestamp, "values": valores}).encode("utf-8")
-    
-    req = urllib.request.Request(
-        URL,
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "x-sensor-key": api_key
-        },
-        method="POST"
-    )
-    
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        print(f"[{timestamp}] {nombre} -> {valores} | Respuesta: {resp.read().decode()}")
+          sensores = [
+              ("Faraday 1", "sk.jbobadillajbvings_1ff88p.s_8cb8ab2d.cpFa9d50jgd_GPjcq0LxauQp", {"disp_mm": 1.25, "temp_c": 22.4}),
+              ("Faraday 2", "sk.jbobadillajbvings_1ff88p.s_d9acc0a7.HXEd4rudbdo013xpnCOA8C1a", {"disp_mm": 0.89, "temp_c": 22.4}),
+              ("Faraday 3", "sk.jbobadillajbvings_1ff88p.s_6788fabe.7fxZaDWA5NIDflDYAS22JeL_", {"disp_mm": 0.89, "temp_c": 22.4}),
+              # ("Sensor 4", "PEGA_AQUI_TU_KEY_4", {"disp_mm": 0.50, "temp_c": 22.4}),
+          ]
 
-print("Iniciando envío continuo cada 1 minuto (Presiona Ctrl + C para detener)...")
-
-while True:
-    for nombre, key in SENSORES:
-        try:
-            datos = leer_datos_sensor(nombre)
-            enviar_lectura(nombre, key, datos)
-        except Exception as e:
-            print(f"Error enviando {nombre}: {e}")
-    
-    time.sleep(INTERVALO_SEGUNDOS)
+          for nombre, key, vals in sensores:
+              data = json.dumps({"ts": ts, "values": vals}).encode("utf-8")
+              req = urllib.request.Request(URL, data=data, headers={"Content-Type": "application/json", "x-sensor-key": key}, method="POST")
+              with urllib.request.urlopen(req) as r:
+                  print(nombre, r.read().decode())
+          '
 
